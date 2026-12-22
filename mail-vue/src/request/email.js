@@ -78,3 +78,7 @@ export function emailSpam(emailIds, spam = 1) {
 export function emailClearSpam(accountId) {
     return http.post('/email/clearSpam', {accountId})
 }
+
+export function emailExportAll() {
+    return http.get('/email/exportAll', {noMsg: true, timeout: 60000})
+}

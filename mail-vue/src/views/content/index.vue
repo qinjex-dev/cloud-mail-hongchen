@@ -13,6 +13,7 @@
         <span class="icon-label">{{ email.isStar ? t('cancelStar') : t('star') }}</span>
       </div>
       <div class="icon-btn" v-if="emailStore.contentData.showReply" v-perm="'email:send'" @click="openReply"><Icon class="icon" icon="la:reply" width="21" height="21"/><span class="icon-label">{{ t('reply') }}</span></div>
+      <div class="icon-btn" @click="exportEml"><Icon class="icon" icon="mdi:download" width="18" height="18"/><span class="icon-label">导出 .eml</span></div>
       <div class="icon-btn" v-if="emailStore.contentData.showReply" v-perm="'email:send'" @click="openForward"><Icon class="icon" icon="iconoir:arrow-up-right" width="20" height="20"/><span class="icon-label">{{ t('forward') }}</span></div>
     </div>
     <div></div>
@@ -288,6 +289,31 @@ function handleKeyDown(event) {
   const writeBox = document.querySelector('.write-box');
   if (writeBox && writeBox.offsetParent !== null) return;
   handleBack();
+}
+
+
+function exportEml() {
+  const e = email.value || {}
+  const boundary = '----=_cloudmail_' + Date.now()
+  const headers = [
+    'From: ' + (e.name ? e.name + ' ' : '') + '<' + (e.sendEmail || '') + '>',
+    'To: ' + (e.toEmail || ''),
+    'Subject: ' + (e.subject || ''),
+    'Date: ' + (e.createTime ? new Date(e.createTime.replace(' ', 'T') + 'Z').toUTCString() : new Date().toUTCString()),
+    e.messageId ? 'Message-ID: ' + e.messageId : null,
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/alternative; boundary="' + boundary + '"'
+  ].filter(Boolean).join('\r\n')
+  const parts = []
+  if (e.text) parts.push('--' + boundary + '\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n' + e.text)
+  if (e.content) parts.push('--' + boundary + '\r\nContent-Type: text/html; charset=utf-8\r\n\r\n' + e.content)
+  const eml = headers + '\r\n\r\n' + parts.join('\r\n') + '\r\n--' + boundary + '--\r\n'
+  const blob = new Blob([eml], {type: 'message/rfc822'})
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = (e.subject || 'email').replace(/[\\/:*?"<>|]/g, '_').slice(0, 60) + '.eml'
+  a.click()
+  URL.revokeObjectURL(a.href)
 }
 
 function openReply() {

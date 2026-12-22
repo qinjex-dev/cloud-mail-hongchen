@@ -2003,6 +2003,31 @@ const emailService = {
 		await orm(c).delete(email).where(eq(email.accountId, accountId)).run();
 	},
 
+	// 导出当前用户全部邮件（JSON 下载用）；只查本人 userId，上限 5000 封防超大响应
+	async exportAll(c, userId) {
+		const rows = await orm(c).select({
+			emailId: email.emailId,
+			sendEmail: email.sendEmail,
+			name: email.name,
+			toEmail: email.toEmail,
+			subject: email.subject,
+			text: email.text,
+			content: email.content,
+			cc: email.cc,
+			recipient: email.recipient,
+			messageId: email.messageId,
+			type: email.type,
+			unread: email.unread,
+			spam: email.spam,
+			createTime: email.createTime
+		}).from(email)
+			.where(and(eq(email.userId, userId), eq(email.isDel, isDel.NORMAL)))
+			.orderBy(sql`${email.emailId} DESC`)
+			.limit(5000)
+			.all();
+		return { count: rows.length, exportedAt: new Date().toISOString(), emails: rows };
+	},
+
 	async read(c, params, userId) {
 		const { emailIds, unread } = params;
 		// 兼容 number / 数字字符串 / 数组 / 逗号串，避免把数组直接当标量绑定到 SQL（D1_TYPE_ERROR）

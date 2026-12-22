@@ -43,7 +43,7 @@
                         :key="keyCount"
         >
           <template #default="{ data: item, index }" >
-            <div :class="['email-row', props.type, { 'right-checked': item.rightChecked, 'is-pinned': item.top === 1 }]"
+            <div :class="['email-row', props.type, { 'right-checked': item.rightChecked, 'is-pinned': item.top === 1, 'kb-cursor': index === kbIndex }]"
                  :data-checked="item.checked"
                  @click="jumpDetails(item)"
                  v-if="!item.expand"
@@ -285,6 +285,16 @@
   </div>
 </template>
 
+<el-dialog v-model="kbHelpShow" title="快捷键" width="320px">
+      <div style="line-height:2">
+        <div><b>j / k</b> 上下移动</div>
+        <div><b>Enter</b> 打开邮件</div>
+        <div><b>e</b> 删除当前邮件</div>
+        <div><b>r</b> 回复当前邮件</div>
+        <div><b>?</b> 显示本说明</div>
+      </div>
+    </el-dialog>
+</template>
 <script setup>
 import {Icon} from "@iconify/vue";
 import skeletonBlock from "@/components/email-scroll/skeleton/index.vue"
@@ -593,6 +603,29 @@ window.addEventListener('wheel', (event) => {
     dropdownRef.value.handleClose();
   }
 })
+
+
+// 快捷键：j/k 移动、Enter 打开、e 删除、r 回复、? 说明；输入框聚焦时不触发
+const kbIndex = ref(-1)
+const kbHelpShow = ref(false)
+function kbHandler(e) {
+  const tag = document.activeElement?.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return
+  if (e.metaKey || e.ctrlKey || e.altKey) return
+  const items = list.value.filter(item => !item.expand)
+  if (e.key === '?') { kbHelpShow.value = true; return }
+  if (!items.length) return
+  if (e.key === 'j') { kbIndex.value = Math.min(kbIndex.value + 1, items.length - 1) }
+  else if (e.key === 'k') { kbIndex.value = Math.max(kbIndex.value - 1, 0) }
+  else if (kbIndex.value < 0) return
+  else if (e.key === 'Enter') { jumpDetails(items[kbIndex.value]) }
+  else if (e.key === 'e') { deleteEmail([items[kbIndex.value].emailId]) }
+  else if (e.key === 'r') { openReply(items[kbIndex.value]) }
+  else return
+  e.preventDefault()
+}
+onMounted(() => window.addEventListener('keydown', kbHandler))
+onUnmounted(() => window.removeEventListener('keydown', kbHandler))
 
 function openReply(email) {
   const fullEmail = emailStore.detailMap[email.emailId]
@@ -1385,6 +1418,7 @@ function renderHighlight(value) {
     /* 触屏 */
     user-select: none;
   }
+  &.kb-cursor { background: var(--el-color-primary-light-9); }
   &.all-email {
     height: 65px;
     @media (max-width: 1366px) {

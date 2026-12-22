@@ -8,6 +8,14 @@ app.get('/my/loginUserInfo', async (c) => {
 	return c.json(result.ok(user));
 });
 
+app.get('/my/signature', async (c) => {
+	return c.json(result.ok(await userService.getSignature(c, userContext.getUserId(c))));
+});
+
+app.put('/my/signature', async (c) => {
+	return c.json(result.ok(await userService.setSignature(c, await c.req.json(), userContext.getUserId(c))));
+});
+
 app.put('/my/resetPassword', async (c) => {
 	await userService.resetPassword(c, await c.req.json(), userContext.getUserId(c));
 	return c.json(result.ok());

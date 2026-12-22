@@ -125,6 +125,9 @@
             </div>
           </div>
           <div>
+            <el-date-picker v-model="scheduleTime" type="datetime" size="small" style="width:170px;margin-right:8px"
+                            placeholder="定时发送时间" :disabled-date="(d) => d.getTime() < Date.now() - 86400000"/>
+            <el-button size="small" style="margin-right:8px" @click="scheduleSend">定时发送</el-button>
             <el-dropdown split-button type="primary" trigger="click" @click="sendEmail" @command="selectSendMode">
               {{ sendButtonLabel }}
               <template #dropdown>
@@ -249,6 +252,16 @@ const form = reactive({
   attachments: [],
   draftId: null,
 })
+
+const scheduleTime = ref(null)
+let undoTimer = null
+
+function signatureHtml() {
+  const sig = String(userStore.user?.signature || '').trim()
+  if (!sig) return ''
+  const esc = sig.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return '<p><br></p><p><br></p><div>' + esc.replace(/\n/g, '<br>') + '</div>'
+}
 
 const selectRecipientList = ref([])
 const ccSuggestList = ref([])
@@ -531,6 +544,73 @@ async function sendEmail() {
     return
   }
 
+  // 撤销发送：先快照，10 秒倒计时结束才真正发送
+  const snapshot = JSON.parse(JSON.stringify(toRaw(form)))
+  show.value = false
+  let seconds = 10
+  const undoMsg = ElMessage({
+    message: () => h('span', [
+      `邮件将在 ${seconds} 秒后发送 `,
+      h('a', {
+        style: 'color:#409eff;cursor:pointer;margin-left:8px',
+        onClick: () => {
+          clearInterval(undoTimer)
+          undoMsg.close()
+          Object.assign(form, snapshot)
+          defValue.value = ''
+          setTimeout(() => defValue.value = snapshot.content)
+          show.value = true
+        }
+      }, '撤销')
+    ]),
+    plain: true,
+    duration: 0,
+    customClass: 'message-bottom'
+  })
+  undoTimer = setInterval(() => {
+    seconds--
+    if (seconds <= 0) {
+      clearInterval(undoTimer)
+      undoMsg.close()
+      doSend(snapshot)
+    }
+  }, 1000)
+}
+
+function scheduleSend() {
+  hideEmptyCcBcc()
+  if (!form.receiveEmail.length || !form.subject) {
+    ElMessage({message: '请先填写收件人和主题', type: 'error', plain: true})
+    return
+  }
+  form.content = editor.value.getContent()
+  if (!form.content) {
+    ElMessage({message: t('emptyContentMsg'), type: 'error', plain: true})
+    return
+  }
+  if (!scheduleTime.value || new Date(scheduleTime.value).getTime() <= Date.now()) {
+    ElMessage({message: '请选择未来的发送时间', type: 'error', plain: true})
+    return
+  }
+  const queue = JSON.parse(localStorage.getItem('scheduledEmails') || '[]')
+  queue.push({at: new Date(scheduleTime.value).getTime(), form: JSON.parse(JSON.stringify(toRaw(form)))})
+  localStorage.setItem('scheduledEmails', JSON.stringify(queue))
+  ElMessage({message: '已定时，将在 ' + new Date(scheduleTime.value).toLocaleString() + ' 发送（需保持页面打开）', type: 'success', plain: true})
+  scheduleTime.value = null
+  show.value = false
+  resetForm()
+}
+
+function checkScheduled() {
+  let queue = []
+  try { queue = JSON.parse(localStorage.getItem('scheduledEmails') || '[]') } catch { queue = [] }
+  const due = queue.filter(item => item.at <= Date.now())
+  if (!due.length) return
+  localStorage.setItem('scheduledEmails', JSON.stringify(queue.filter(item => item.at > Date.now())))
+  due.forEach(item => doSend(item.form))
+}
+
+function doSend(sendForm) {
   percentMessage = ElMessage({
     message: () => h(sendPercent, {value: percent.value, desc: t('sending')}),
     dangerouslyUseHTMLString: true,
@@ -541,9 +621,7 @@ async function sendEmail() {
 
   sending = true
 
-  show.value = false
-
-  emailSend(form, (e) => {
+  emailSend(sendForm, (e) => {
     percent.value = Math.round((e.loaded * 98) / e.total)
   }).then(result => {
     const emailList = Array.isArray(result) ? result : result.emails
@@ -556,6 +634,7 @@ async function sendEmail() {
     addRecipientRecord();
 
     if (result.failedRecipients?.length) {
+      Object.assign(form, sendForm)
       form.receiveEmail = result.failedRecipients
       show.value = true
       ElNotification({
@@ -705,7 +784,7 @@ function openReply(email) {
       <articl>
           ${formatImage(email.content) || `<pre style="font-family: inherit;word-break: break-word;white-space: pre-wrap;margin: 0">${email.text}</pre>`}
       </article>
-    </blockquote>`
+    </blockquote>${signatureHtml()}`
     open()
 
     nextTick(() => {
@@ -733,6 +812,14 @@ function open() {
     form.sendEmail = accountStore.currentAccount.email;
     form.accountId = accountStore.currentAccount.accountId;
     form.name = accountStore.currentAccount.name;
+  }
+  // 新写邮件（非回复/转发，defValue 为空）时正文末尾带签名
+  if (!defValue.value && !form.content) {
+    const sig = signatureHtml()
+    if (sig) {
+      defValue.value = ''
+      setTimeout(() => defValue.value = '<p><br></p>' + sig)
+    }
   }
   show.value = true;
   editor.value.focus()
@@ -763,6 +850,8 @@ onMounted(() => {
   window.addEventListener('keydown', handleKeyDown);
   // [S66] 写信页首次打开时拉一次通讯录，收件人联想即可用
   contactStore.fetchList();
+  checkScheduled();
+  setInterval(checkScheduled, 20000);
 });
 
 onUnmounted(() => {

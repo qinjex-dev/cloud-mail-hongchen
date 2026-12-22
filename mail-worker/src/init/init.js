@@ -48,11 +48,32 @@ const dbInit = {
 		await this.v3_6ContactDB(c);
 		await this.v3_6SendProviderDB(c);
 		await this.v3_7AutoCleanScopeDB(c);
+		await this.v3_8SignatureFilterDB(c);
 		// 官方 v3.6.0 原有：首次初始化时按 ADMIN / PASSWORD 创建管理员账号。
 		// 必须在 role 表有默认身份之后执行（v1_1DB 已插入「普通用户」）。
 		await userService.initAdmin(c);
 		await settingService.refresh(c);
 		return c.text('success');
+	},
+
+	// 签名列 + 收件过滤规则表（幂等，重复执行安全）
+	async v3_8SignatureFilterDB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE user ADD COLUMN signature TEXT NOT NULL DEFAULT ''`).run();
+		} catch (e) {
+			console.warn(`跳过字段：${e.message}`);
+		}
+		await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS filter_rule (
+			rule_id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL,
+			cond_field TEXT NOT NULL DEFAULT 'from',
+			cond_value TEXT NOT NULL DEFAULT '',
+			action TEXT NOT NULL DEFAULT 'star',
+			action_value TEXT NOT NULL DEFAULT '',
+			enabled INTEGER NOT NULL DEFAULT 1,
+			hit_count INTEGER NOT NULL DEFAULT 0,
+			create_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`).run();
 	},
 
 	// [官方 v3.5.0] 新索引：邮件列表按 user_id + create_time 走索引

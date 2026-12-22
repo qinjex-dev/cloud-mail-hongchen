@@ -87,6 +87,51 @@
       <div v-else-if="spamRuleList.length" class="spam-rule-empty">{{$t('spamRuleFilterEmptyTip')}}</div>
       <div v-else class="spam-rule-empty">{{$t('spamRuleEmptyTip')}}</div>
     </div>
+
+    <div class="preference-item">
+      <div class="title">邮件签名</div>
+      <div class="spam-rule-desc">写邮件时自动带在正文末尾，留空则不带。</div>
+      <el-input v-model="signature" type="textarea" :rows="3" maxlength="2000" show-word-limit
+                placeholder="例如：&#10;juryy&#10;admin@musy.cc.cd"/>
+      <div style="margin-top:8px">
+        <el-button type="primary" :loading="signatureSaving" @click="saveSignature">保存签名</el-button>
+      </div>
+    </div>
+    <div class="preference-item">
+      <div class="title">收件规则</div>
+      <div class="spam-rule-desc">新邮件到达时按规则自动处理：发件人/主题包含指定文字时，标星、标已读、转发或移入垃圾。</div>
+      <div class="spam-rule-add" style="flex-wrap:wrap;gap:8px">
+        <el-select v-model="filterForm.condField" style="width:110px">
+          <el-option label="发件人包含" value="from"/>
+          <el-option label="主题包含" value="subject"/>
+        </el-select>
+        <el-input v-model="filterForm.condValue" class="spam-rule-input" clearable placeholder="包含的文字"/>
+        <el-select v-model="filterForm.action" style="width:110px">
+          <el-option label="标星" value="star"/>
+          <el-option label="标已读" value="read"/>
+          <el-option label="转发到" value="forward"/>
+          <el-option label="移入垃圾" value="spam"/>
+        </el-select>
+        <el-input v-if="filterForm.action === 'forward'" v-model="filterForm.actionValue"
+                  class="spam-rule-input" clearable placeholder="转发目标邮箱"/>
+        <el-button type="primary" :loading="filterAdding" @click="addFilterRule">添加规则</el-button>
+      </div>
+      <div v-if="filterRuleList.length" class="spam-rule-list">
+        <div v-for="item in filterRuleList" :key="item.ruleId" class="spam-rule-row">
+          <div class="spam-rule-main">
+            <span class="spam-rule-text">{{ item.condField === 'subject' ? '主题' : '发件人' }}包含「{{ item.condValue }}」→ {{ filterActionText(item) }}</span>
+            <span v-if="item.hitCount > 0" class="spam-rule-hit">已命中 {{ item.hitCount }} 次</span>
+          </div>
+          <el-button link type="danger" @click="removeFilterRule(item)">{{$t('delete')}}</el-button>
+        </div>
+      </div>
+      <div v-else class="spam-rule-empty">暂无规则</div>
+    </div>
+    <div class="preference-item">
+      <div class="title">导出邮件</div>
+      <div class="spam-rule-desc">把自己账号的全部邮件导出为 JSON 文件下载（最多 5000 封）。</div>
+      <el-button type="primary" :loading="exporting" @click="exportAllEmails">导出全部邮件</el-button>
+    </div>
     <!-- [S23] 自研：通知设置（用自己的 Telegram 机器人收自己账号的新邮件） -->
     <div class="preference-item">
       <div class="title">{{$t('notifyBindTitle')}}</div>
@@ -398,7 +443,9 @@
 <script setup>
 import {reactive, ref, computed, defineOptions, onMounted, nextTick} from 'vue'
 import {ElMessage} from "element-plus";
-import {resetPassword, userDelete} from "@/request/my.js";
+import {resetPassword, userDelete, getSignature, setSignature} from "@/request/my.js";
+import {filterRuleList as fetchFilterRules, filterRuleAdd, filterRuleDelete} from "@/request/filter-rule.js";
+import {emailExportAll} from "@/request/email.js";
 import {spamRuleList as fetchSpamRules, spamRuleAdd, spamRuleDelete} from "@/request/spam.js";
 import {notifyList as fetchNotifyBinds, notifySiteBot, notifySave, notifyDelete, notifyToggle, notifyUpdate, notifyCmdInstall, notifyCmdUninstall} from "@/request/notify.js";
 import {imapAccounts as imapAccountsFn, imapPwList as imapPwListFn, imapPwCreate as imapPwCreateFn, imapPwReset as imapPwResetFn, imapPwSetStatus as imapPwSetStatusFn, imapPwRename as imapPwRenameFn, imapPwDelete as imapPwDeleteFn} from "@/request/imap.js"; // [S37]
@@ -472,6 +519,55 @@ function removeSpamRule(item) {
   }).catch((e) => {
     console.error(e)
   })
+}
+
+
+// 邮件签名 / 收件规则 / 导出
+const signature = ref('')
+const signatureSaving = ref(false)
+const filterRuleList = ref([])
+const filterAdding = ref(false)
+const filterForm = reactive({condField: 'from', condValue: '', action: 'star', actionValue: ''})
+const exporting = ref(false)
+
+function loadSignature() {
+  getSignature().then((data) => { signature.value = data?.signature || '' }).catch((e) => console.error(e))
+}
+function saveSignature() {
+  signatureSaving.value = true
+  setSignature(signature.value).then(() => {
+    ElMessage({message: '签名已保存', type: 'success', plain: true})
+  }).catch((e) => console.error(e)).finally(() => { signatureSaving.value = false })
+}
+function loadFilterRules() {
+  fetchFilterRules().then((data) => { filterRuleList.value = data || [] }).catch((e) => console.error(e))
+}
+function filterActionText(item) {
+  return {star: '标星', read: '标已读', spam: '移入垃圾', forward: '转发到 ' + item.actionValue}[item.action] || item.action
+}
+function addFilterRule() {
+  if (!filterForm.condValue.trim()) return
+  filterAdding.value = true
+  filterRuleAdd({...filterForm}).then(() => {
+    ElMessage({message: '规则已添加', type: 'success', plain: true})
+    filterForm.condValue = ''
+    filterForm.actionValue = ''
+    loadFilterRules()
+  }).catch((e) => console.error(e)).finally(() => { filterAdding.value = false })
+}
+function removeFilterRule(item) {
+  filterRuleDelete(item.ruleId).then(() => loadFilterRules()).catch((e) => console.error(e))
+}
+function exportAllEmails() {
+  exporting.value = true
+  emailExportAll().then((data) => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'})
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'cloud-mail-export.json'
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }).catch((e) => console.error(e)).finally(() => { exporting.value = false })
 }
 
 // [S23] 自研：通知设置（用户用自己的 Telegram 机器人收自己账号的新邮件）
@@ -987,6 +1083,8 @@ function deleteImapPw(item) {
 }
 
 onMounted(() => {
+  loadSignature()
+  loadFilterRules()
   loadSpamRules()
   loadNotifyBinds()
   loadSiteBot()

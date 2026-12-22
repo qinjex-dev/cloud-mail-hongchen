@@ -47,6 +47,7 @@ const userService = {
 		user.permKeys = permKeys;
 		user.role = roleRow;
 		user.type = userRow.type;
+		user.signature = userRow.signature || '';
 
 		if (c.env.admin === userRow.email) {
 			user.role = constant.ADMIN_ROLE
@@ -56,6 +57,17 @@ const userService = {
 		return user;
 	},
 
+
+	async getSignature(c, userId) {
+		const row = await orm(c).select({ signature: user.signature }).from(user).where(eq(user.userId, userId)).get();
+		return { signature: row?.signature || '' };
+	},
+
+	async setSignature(c, params, userId) {
+		const signature = String(params?.signature || '').slice(0, 2000);
+		await orm(c).update(user).set({ signature }).where(eq(user.userId, userId)).run();
+		return { signature };
+	},
 
 	async resetPassword(c, params, userId) {
 
