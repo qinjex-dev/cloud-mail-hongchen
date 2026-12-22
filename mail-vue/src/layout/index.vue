@@ -18,7 +18,7 @@
       </el-main>
       <div class="page-footer">
         © 2026-2036 {{ settingStore.settings.title }} Powered by
-        div>
+       </div>
     </el-container>
   </el-container>
   <writer ref="writerRef" />
