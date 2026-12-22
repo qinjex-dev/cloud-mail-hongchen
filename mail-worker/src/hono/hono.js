@@ -4,7 +4,18 @@ const app = new Hono();
 import result from '../model/result';
 import { cors } from 'hono/cors';
 
-app.use('*', cors());
+app.use('*', cors({
+	origin: (origin, c) => {
+		if (!origin) return origin;
+		try {
+			const reqHost = new URL(c.req.url).host;
+			const originUrl = new URL(origin);
+			if (originUrl.host === reqHost) return origin;
+			if (originUrl.hostname === 'localhost' || originUrl.hostname === '127.0.0.1') return origin;
+		} catch { /* ignore */ }
+		return null;
+	}
+}));
 
 app.onError((err, c) => {
 	if (err.name === 'BizError') {
