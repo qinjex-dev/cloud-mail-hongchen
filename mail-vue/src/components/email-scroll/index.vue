@@ -283,9 +283,7 @@
       </template>
     </el-dropdown>
   </div>
-</template>
-
-<el-dialog v-model="kbHelpShow" title="快捷键" width="320px">
+  <el-dialog v-model="kbHelpShow" title="快捷键" width="320px">
       <div style="line-height:2">
         <div><b>j / k</b> 上下移动</div>
         <div><b>Enter</b> 打开邮件</div>
