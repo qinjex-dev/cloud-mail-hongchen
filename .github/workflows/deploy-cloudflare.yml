@@ -280,10 +280,3 @@ jobs:
             exit 1
           fi
 
-      - name: 🗑️ Delete workflow runs
-        if: steps.guard.outputs.skip == 'false'
-        uses: GitRML/delete-workflow-runs@main
-        continue-on-error: true
-        with:
-          retain_days: '1'
-          keep_minimum_runs: '0'
