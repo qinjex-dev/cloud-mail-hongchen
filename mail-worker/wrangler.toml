@@ -19,8 +19,6 @@ id = "5cb1a0b4bca84fcc9287680b92f2e4c4"
 #binding = "r2"
 #bucket_name = ""
 
-[[send_email]]
-name = "email"
 
 [[send_email]]
 name = "forward"
