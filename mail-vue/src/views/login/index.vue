@@ -109,9 +109,6 @@
     </div>
     <div class="page-footer">
       © 2026-2036 {{ settingStore.settings.title }} Powered by
-      <a href="https://www.aiku.men" target="_blank" rel="noopener">爱酷科技</a>
-      &amp;
-      <a href="https://blog.aiku.men" target="_blank" rel="noopener">红尘博客</a>
     </div>
     <el-dialog class="bind-dialog" v-model="showBindForm"  :title="t('registerEmailTitle')" >
       <div class="bind-container">
