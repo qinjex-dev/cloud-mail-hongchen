@@ -319,7 +319,7 @@ const telegramService = {
 		if (!userRow) return null;
 
 		const uuid = uuidv4();
-		const jwt = await jwtUtils.generateToken(c, { gen: constant.AUTH_GEN, userId, token: uuid, spa: true });
+		const jwt = await jwtUtils.generateToken(c, { gen: constant.AUTH_GEN, userId, token: uuid, spa: true }, 60 * 60 * 24 * 7);
 
 		let authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
 		if (authInfo && authInfo.user && authInfo.user.email === userRow.email) {
